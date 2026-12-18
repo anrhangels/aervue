@@ -19,3 +19,4 @@
 .vs/
 Thumbs.db
 .DS_Store
+!/tests/ComboAudit.cs

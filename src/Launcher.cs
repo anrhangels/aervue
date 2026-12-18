@@ -16,7 +16,7 @@ using Microsoft.VisualBasic.Devices;
 using System.Reflection;
 [assembly: AssemblyCompany("Aervue")]
 [assembly: AssemblyProduct("Aervue")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
 #if SETUP
 [assembly: AssemblyTitle("Aervue Setup")]
 #elif UNINSTALL
@@ -134,17 +134,12 @@ sealed class Discovery:IDisposable {
  public void Dispose(){disposed=true;socket.Close();}
 }
 static class BrandMark {
- public static Bitmap Draw(int size,Color tone,Color background){
-  var bmp=new Bitmap(size,size,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-  using(var g=Graphics.FromImage(bmp)){
-   g.Clear(background);g.SmoothingMode=SmoothingMode.AntiAlias;g.ScaleTransform(size/100f,size/100f);
-   using(var b=new SolidBrush(tone)){
-    g.FillPolygon(b,new[]{new Point(8,30),new Point(25,13),new Point(65,13),new Point(54,26),new Point(30,26),new Point(21,35),new Point(21,60),new Point(8,73)});
-    g.FillPolygon(b,new[]{new Point(92,70),new Point(75,87),new Point(35,87),new Point(46,74),new Point(70,74),new Point(79,65),new Point(79,40),new Point(92,27)});
-    g.FillPolygon(b,new[]{new Point(40,35),new Point(66,50),new Point(40,65)});
-   }
+ public const string ResourceName="Aervue.Brand.png";
+ public static Bitmap Load(){
+  using(Stream stream=Assembly.GetExecutingAssembly().GetManifestResourceStream(ResourceName)){
+   if(stream==null)throw new InvalidOperationException("Aervue brand resource is missing.");
+   using(var original=new Bitmap(stream))return new Bitmap(original);
   }
-  return bmp;
  }
 }
 sealed class Settings {
@@ -196,26 +191,162 @@ sealed class DarkButton:Button {
   TextRenderer.DrawText(e.Graphics,Text,Font,ClientRectangle,Enabled?ForeColor:Color.FromArgb(112,108,102),TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter|TextFormatFlags.EndEllipsis);
  }
 }
-sealed class DarkCombo:ComboBox {
+sealed class DarkCombo:Control {
  static readonly Color Fill=Color.FromArgb(29,28,27), Fore=Color.FromArgb(224,215,203), Edge=Color.FromArgb(80,73,68);
- public DarkCombo(){DrawMode=DrawMode.OwnerDrawFixed;ItemHeight=23;DropDownStyle=ComboBoxStyle.DropDownList;FlatStyle=FlatStyle.Flat;BackColor=Fill;ForeColor=Fore;}
- protected override void OnDrawItem(DrawItemEventArgs e){
-  if(e.Index<0)return;bool selected=(e.State&DrawItemState.Selected)!=0;
-  using(var bg=new SolidBrush(selected?Color.FromArgb(60,57,51):Fill))e.Graphics.FillRectangle(bg,e.Bounds);
-  TextRenderer.DrawText(e.Graphics,Convert.ToString(Items[e.Index]),Font,e.Bounds,Fore,TextFormatFlags.VerticalCenter|TextFormatFlags.Left|TextFormatFlags.EndEllipsis);
+ readonly List<object> items=new List<object>();
+ int selected=-1;
+ bool hovered;
+ Form popup;
+ public event EventHandler SelectionChangeCommitted;
+ public DarkCombo(){
+  SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.Selectable,true);
+  BackColor=Fill;ForeColor=Fore;TabStop=true;Cursor=Cursors.Hand;AccessibleRole=AccessibleRole.ComboBox;
  }
- void PaintField(Graphics g){
-  var bounds=ClientRectangle;if(bounds.Width<1||bounds.Height<1)return;float scale=g.DpiX/96f;
-  using(var bg=new SolidBrush(Fill))g.FillRectangle(bg,bounds);
-  using(var pen=new Pen(Edge))g.DrawRectangle(pen,0,0,bounds.Width-1,bounds.Height-1);
-  TextRenderer.DrawText(g,Text,Font,new Rectangle((int)(7*scale),0,Math.Max(1,bounds.Width-(int)(29*scale)),bounds.Height),Enabled?Fore:Color.Gray,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
-  float x=bounds.Width-15*scale,y=bounds.Height/2;using(var pen=new Pen(Fore,1.4f*scale)){g.DrawLine(pen,x-4*scale,y-2*scale,x,y+2*scale);g.DrawLine(pen,x,y+2*scale,x+4*scale,y-2*scale);}
+ public List<object> Items {get{return items;}}
+ public int SelectedIndex {
+  get{return selected>=0&&selected<items.Count?selected:-1;}
+  set{selected=value>=0&&value<items.Count?value:-1;Invalidate();OnTextChanged(EventArgs.Empty);}
  }
- protected override void WndProc(ref Message m){
-  base.WndProc(ref m);
-  if(m.Msg==0xF&&IsHandleCreated){using(var g=Graphics.FromHwnd(Handle))PaintField(g);}
-  if((m.Msg==0x317||m.Msg==0x318)&&m.WParam!=IntPtr.Zero){using(var g=Graphics.FromHdc(m.WParam))PaintField(g);}
+ public object SelectedItem {get{return SelectedIndex<0?null:items[SelectedIndex];}set{SelectedIndex=items.IndexOf(value);}}
+ public override string Text {get{return Convert.ToString(SelectedItem)??"";}set{SelectedIndex=items.IndexOf(value);}}
+ public bool DroppedDown {get{return popup!=null&&popup.Visible;}}
+ public void BeginUpdate(){SuspendLayout();}
+ public void EndUpdate(){ResumeLayout();Invalidate();}
+ protected override void OnPaintBackground(PaintEventArgs e){e.Graphics.Clear(Fill);}
+ protected override void OnPaint(PaintEventArgs e){
+  Rectangle b=ClientRectangle;if(b.Width<2||b.Height<2)return;float scale=e.Graphics.DpiX/96f;
+  Color stroke=Enabled&&(hovered||Focused||DroppedDown)?Color.FromArgb(133,124,111):Edge;
+  using(var brush=new SolidBrush(Enabled?Fill:Color.FromArgb(23,23,23)))e.Graphics.FillRectangle(brush,b);
+  using(var pen=new Pen(stroke))e.Graphics.DrawRectangle(pen,0,0,b.Width-1,b.Height-1);
+  TextRenderer.DrawText(e.Graphics,Text,Font,new Rectangle((int)(7*scale),0,Math.Max(1,b.Width-(int)(29*scale)),b.Height),Enabled?Fore:Color.FromArgb(125,120,112),TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+  float x=b.Width-15*scale,y=b.Height/2f;
+  using(var pen=new Pen(Enabled?Fore:Color.FromArgb(125,120,112),1.25f*scale)){
+   e.Graphics.DrawLine(pen,x-4*scale,y-2*scale,x,y+2*scale);e.Graphics.DrawLine(pen,x,y+2*scale,x+4*scale,y-2*scale);
+  }
  }
+ protected override void OnMouseEnter(EventArgs e){hovered=true;Invalidate();base.OnMouseEnter(e);}
+ protected override void OnMouseLeave(EventArgs e){hovered=false;Invalidate();base.OnMouseLeave(e);}
+ protected override void OnGotFocus(EventArgs e){Invalidate();base.OnGotFocus(e);}
+ protected override void OnLostFocus(EventArgs e){Invalidate();base.OnLostFocus(e);}
+ protected override void OnEnabledChanged(EventArgs e){if(!Enabled)ClosePopup();Invalidate();base.OnEnabledChanged(e);}
+ protected override void OnMouseDown(MouseEventArgs e){
+  base.OnMouseDown(e);if(e.Button!=MouseButtons.Left||!Enabled)return;
+  Focus();if(DroppedDown)ClosePopup();else OpenPopup();
+ }
+ protected override bool IsInputKey(Keys keyData){
+  Keys k=keyData&Keys.KeyCode;
+  return k==Keys.Up||k==Keys.Down||k==Keys.Home||k==Keys.End||k==Keys.Enter||k==Keys.Escape||base.IsInputKey(keyData);
+ }
+ protected override void OnKeyDown(KeyEventArgs e){
+  if(e.KeyCode==Keys.F4||e.KeyCode==Keys.Space||e.KeyCode==Keys.Enter||(e.Alt&&e.KeyCode==Keys.Down)){
+   if(DroppedDown)ClosePopup();else OpenPopup();e.Handled=true;e.SuppressKeyPress=true;return;
+  }
+  if(e.KeyCode==Keys.Escape&&DroppedDown){ClosePopup();e.Handled=true;return;}
+  if(e.KeyCode==Keys.Up||e.KeyCode==Keys.Down||e.KeyCode==Keys.Home||e.KeyCode==Keys.End){
+   int next=e.KeyCode==Keys.Home?0:e.KeyCode==Keys.End?items.Count-1:SelectedIndex+(e.KeyCode==Keys.Up?-1:1);
+   if(items.Count>0)Commit(Math.Max(0,Math.Min(items.Count-1,next)));e.Handled=true;e.SuppressKeyPress=true;return;
+  }
+  base.OnKeyDown(e);
+ }
+ void Commit(int index){
+  if(index<0||index>=items.Count)return;
+  SelectedIndex=index;ClosePopup();Focus();var handler=SelectionChangeCommitted;if(handler!=null)handler(this,EventArgs.Empty);
+ }
+ void ClosePopup(){var current=popup;if(current!=null&&!current.IsDisposed)current.Close();}
+ void OpenPopup(){
+  if(!Enabled||items.Count==0||DroppedDown)return;
+  int rowHeight=Math.Max(Font.Height+9,Height-4);
+  Rectangle working=Screen.FromControl(this).WorkingArea;Point top=PointToScreen(Point.Empty);
+  int below=working.Bottom-(top.Y+Height),above=top.Y-working.Top;
+  int rows=Math.Min(items.Count,Math.Max(1,Math.Min(9,Math.Max(below,above)/Math.Max(1,rowHeight))));
+  int h=rows*rowHeight+2;
+  var list=new PopupList(items,SelectedIndex,Font,rowHeight,rows,Commit,ClosePopup);
+  list.Size=new Size(Math.Max(80,Width-2),h-2);
+  var menu=new Form{FormBorderStyle=FormBorderStyle.None,StartPosition=FormStartPosition.Manual,BackColor=Edge,Padding=new Padding(1),ShowInTaskbar=false,ClientSize=new Size(list.Width+2,h),Text="Aervue selection",AutoScaleMode=AutoScaleMode.None};
+  list.Dock=DockStyle.Fill;menu.Controls.Add(list);popup=menu;
+  menu.FormClosed+=(sender,args)=>{if(popup==menu)popup=null;if(!IsDisposed)Invalidate();};
+  menu.Deactivate+=(sender,args)=>{if(!menu.IsDisposed&&menu.Visible)menu.Close();};
+  int x=Math.Max(working.Left,Math.Min(top.X,working.Right-menu.Width));
+  int y=below>=h||below>=above?top.Y+Height:top.Y-h;
+  menu.Location=new Point(x,Math.Max(working.Top,Math.Min(y,working.Bottom-h)));
+  Form owner=FindForm();if(owner!=null)menu.Show(owner);else menu.Show();list.Focus();Invalidate();
+ }
+ protected override void Dispose(bool disposing){if(disposing)ClosePopup();base.Dispose(disposing);}
+ sealed class PopupList:Control {
+  readonly List<object> rows;readonly int rowHeight,visibleRows;readonly Action<int> commit;readonly Action dismiss;
+  int first,active;
+  public PopupList(List<object> items,int current,Font font,int rowHeight,int visibleRows,Action<int> commit,Action dismiss){
+   rows=new List<object>(items);this.rowHeight=rowHeight;this.visibleRows=visibleRows;this.commit=commit;this.dismiss=dismiss;
+   Font=font;BackColor=Fill;ForeColor=Fore;TabStop=true;active=Math.Max(0,current);first=Math.Max(0,Math.Min(active,rows.Count-visibleRows));
+   SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.Selectable|ControlStyles.ResizeRedraw,true);
+  }
+  protected override void OnPaintBackground(PaintEventArgs e){e.Graphics.Clear(Fill);}
+  protected override void OnPaint(PaintEventArgs e){
+   for(int i=0;i<visibleRows&&first+i<rows.Count;i++){
+    int index=first+i;var bounds=new Rectangle(0,i*rowHeight,Width,rowHeight);
+    using(var brush=new SolidBrush(index==active?Color.FromArgb(66,62,55):Fill))e.Graphics.FillRectangle(brush,bounds);
+    TextRenderer.DrawText(e.Graphics,Convert.ToString(rows[index]),Font,new Rectangle(7,bounds.Y,Math.Max(1,Width-17),rowHeight),Fore,TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+   }
+   if(rows.Count>visibleRows){int thumb=Math.Max(10,Height*visibleRows/rows.Count);int y=(Height-thumb)*first/Math.Max(1,rows.Count-visibleRows);
+    using(var brush=new SolidBrush(Color.FromArgb(90,83,74)))e.Graphics.FillRectangle(brush,Width-4,y,3,thumb);}
+  }
+  protected override void OnMouseMove(MouseEventArgs e){int i=first+e.Y/rowHeight;if(i>=0&&i<rows.Count&&active!=i){active=i;Invalidate();}base.OnMouseMove(e);}
+  protected override void OnMouseDown(MouseEventArgs e){int i=first+e.Y/rowHeight;if(e.Button==MouseButtons.Left&&i>=0&&i<rows.Count)commit(i);else base.OnMouseDown(e);}
+  protected override void OnMouseWheel(MouseEventArgs e){first=Math.Max(0,Math.Min(rows.Count-visibleRows,first-(e.Delta/120)*3));Invalidate();}
+  protected override bool IsInputKey(Keys keyData){return true;}
+  protected override void OnKeyDown(KeyEventArgs e){
+   if(e.KeyCode==Keys.Escape){dismiss();return;}if(e.KeyCode==Keys.Enter||e.KeyCode==Keys.Space){commit(active);return;}
+   int next=active;
+   if(e.KeyCode==Keys.Up)next--;else if(e.KeyCode==Keys.Down)next++;else if(e.KeyCode==Keys.PageUp)next-=visibleRows;else if(e.KeyCode==Keys.PageDown)next+=visibleRows;else if(e.KeyCode==Keys.Home)next=0;else if(e.KeyCode==Keys.End)next=rows.Count-1;else{base.OnKeyDown(e);return;}
+   active=Math.Max(0,Math.Min(rows.Count-1,next));if(active<first)first=active;if(active>=first+visibleRows)first=active-visibleRows+1;Invalidate();e.Handled=true;
+  }
+ }
+}
+sealed class DarkNumber:Control {
+ static readonly Color Fill=Color.FromArgb(29,28,27), Fore=Color.FromArgb(224,215,203), Edge=Color.FromArgb(80,73,68);
+ readonly TextBox editor=new TextBox();
+ decimal minimum=0,maximum=100,increment=1,value;
+ int hoverPart;
+ int ArrowWidth {get{return Math.Max(20,(int)Math.Round(22*DeviceDpi/96.0));}}
+ public DarkNumber(){
+  SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.Selectable,true);
+  BackColor=Fill;ForeColor=Fore;AccessibleRole=AccessibleRole.SpinButton;
+  editor.BorderStyle=BorderStyle.None;editor.BackColor=Fill;editor.ForeColor=Fore;editor.Text="0";editor.Font=Font;
+  editor.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Up||e.KeyCode==Keys.Down){Value=Value+(e.KeyCode==Keys.Up?increment:-increment);e.SuppressKeyPress=true;}else if(e.KeyCode==Keys.Enter){CommitText();e.SuppressKeyPress=true;}};
+  editor.LostFocus+=(s,e)=>{CommitText();Invalidate();};editor.GotFocus+=(s,e)=>Invalidate();
+  Controls.Add(editor);TabStop=false;
+ }
+ public decimal Minimum{get{return minimum;}set{minimum=value;if(maximum<minimum)maximum=minimum;Value=this.value;}}
+ public decimal Maximum{get{return maximum;}set{maximum=Math.Max(minimum,value);Value=this.value;}}
+ public decimal Increment{get{return increment;}set{increment=Math.Max(1,value);}}
+ public decimal Value{get{CommitText();return value;}set{this.value=Math.Max(minimum,Math.Min(maximum,value));editor.Text=this.value.ToString(System.Globalization.CultureInfo.InvariantCulture);Invalidate();}}
+ void CommitText(){
+  decimal parsed;
+  if(decimal.TryParse(editor.Text,System.Globalization.NumberStyles.Integer,System.Globalization.CultureInfo.InvariantCulture,out parsed))value=Math.Max(minimum,Math.Min(maximum,parsed));
+  string display=value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+  if(editor.Text!=display)editor.Text=display;
+ }
+ protected override void OnFontChanged(EventArgs e){base.OnFontChanged(e);if(editor!=null){editor.Font=Font;LayoutEditor();}}
+ protected override void OnResize(EventArgs e){base.OnResize(e);LayoutEditor();}
+ void LayoutEditor(){if(editor==null)return;editor.SetBounds(6,Math.Max(2,(Height-editor.PreferredHeight)/2),Math.Max(1,Width-ArrowWidth-10),editor.PreferredHeight);}
+ protected override void OnPaintBackground(PaintEventArgs e){e.Graphics.Clear(Fill);}
+ protected override void OnPaint(PaintEventArgs e){
+  int w=Width,h=Height;if(w<3||h<3)return;int arrow=ArrowWidth,x=w-arrow,y=h/2;
+  Color stroke=ContainsFocus?Color.FromArgb(133,124,111):Edge;
+  using(var brush=new SolidBrush(Enabled?Fill:Color.FromArgb(23,23,23)))e.Graphics.FillRectangle(brush,ClientRectangle);
+  using(var brush=new SolidBrush(hoverPart==1&&Enabled?Color.FromArgb(58,54,49):Color.FromArgb(34,32,30)))e.Graphics.FillRectangle(brush,x,1,arrow-1,y-1);
+  using(var brush=new SolidBrush(hoverPart==2&&Enabled?Color.FromArgb(58,54,49):Color.FromArgb(34,32,30)))e.Graphics.FillRectangle(brush,x,y,arrow-1,h-y-1);
+  using(var pen=new Pen(stroke)){e.Graphics.DrawRectangle(pen,0,0,w-1,h-1);e.Graphics.DrawLine(pen,x,0,x,h-1);e.Graphics.DrawLine(pen,x,y,w-1,y);}
+  Color arrowColor=Enabled?Fore:Color.FromArgb(112,108,102);int cx=x+arrow/2;
+  using(var pen=new Pen(arrowColor,1.2f)){
+   int upper=y/2,lower=y+(h-y)/2;
+   e.Graphics.DrawLine(pen,cx-3,upper+2,cx,upper-1);e.Graphics.DrawLine(pen,cx,upper-1,cx+3,upper+2);
+   e.Graphics.DrawLine(pen,cx-3,lower-2,cx,lower+1);e.Graphics.DrawLine(pen,cx,lower+1,cx+3,lower-2);
+  }
+ }
+ protected override void OnMouseMove(MouseEventArgs e){int part=e.X>=Width-ArrowWidth?(e.Y<Height/2?1:2):0;if(hoverPart!=part){hoverPart=part;Invalidate();}base.OnMouseMove(e);}
+ protected override void OnMouseLeave(EventArgs e){hoverPart=0;Invalidate();base.OnMouseLeave(e);}
+ protected override void OnMouseDown(MouseEventArgs e){if(Enabled&&e.Button==MouseButtons.Left){if(e.X>=Width-ArrowWidth)Value=Value+(e.Y<Height/2?increment:-increment);editor.Focus();}base.OnMouseDown(e);}
 }
 sealed class Section:Panel {
  public string Caption; public Section(string caption){Caption=caption;BackColor=Color.FromArgb(18,18,18);Padding=new Padding(14,25,14,12);Margin=new Padding(0,0,0,8);DoubleBuffered=true;}
@@ -234,10 +365,10 @@ sealed class Launcher:Form {
  readonly Label state=new Label(), detail=new Label(), metrics=new Label(), runtime=new Label();
  FlowLayoutPanel content; Panel preview,header,scroll; PictureBox avatar,brandLogo; Label previewHint; Section components;
  Panel sidebar; Button navHome,navComponents,navToggle; Label navCaption,navFoot,ffmpegStatus,ffplayStatus; readonly ToolTip navTips=new ToolTip(); bool sidebarOpen=true,componentsPage=false;
- ComboBox windows,res,fps,codec,decoder,appearance;NumericUpDown bitrate,ram,cpu;TextBox address,profile;CheckBox reconnect;
+ DarkCombo windows,res,fps,codec,decoder,appearance;DarkNumber bitrate,ram,cpu;TextBox address,profile;CheckBox reconnect;
  Button start,stop,accept,reject,repair,stressStart,stressStop;
  Target selected;IntPtr thumbnail;
- Discovery discovery; readonly Dictionary<string,DiscoveredPeer> peers=new Dictionary<string,DiscoveredPeer>(); ComboBox discoveredHosts;Label discoveryLabel;volatile string discoveryName="Observer";
+ Discovery discovery; readonly Dictionary<string,DiscoveredPeer> peers=new Dictionary<string,DiscoveredPeer>(); DarkCombo discoveredHosts;Label discoveryLabel;volatile string discoveryName="Observer";
  TcpListener listener; TcpClient connection; volatile bool running; int generation;
  readonly object netLock=new object();
  ManualResetEventSlim decision; volatile bool approved;
@@ -257,9 +388,9 @@ sealed class Launcher:Form {
   sidebarOpen=settings.Get("sidebar","1")=="1";ClientSize=new Size(sidebarOpen?1026:906,host?718:690);MinimumSize=new Size(650,480);
   var root=new Panel{Dock=DockStyle.Fill,Padding=new Padding(10),BackColor=Bg};Controls.Add(root);
   header=new Panel{Dock=DockStyle.Top,Height=66,BackColor=Bg};root.Controls.Add(header);
-  brandLogo=new PictureBox{Location=new Point(9,8),Size=new Size(48,48),SizeMode=PictureBoxSizeMode.Zoom,Image=BrandMark.Draw(192,accent,Color.Transparent)};header.Controls.Add(brandLogo);
+  brandLogo=new PictureBox{Location=new Point(9,8),Size=new Size(48,48),SizeMode=PictureBoxSizeMode.Zoom,Image=BrandMark.Load()};header.Controls.Add(brandLogo);
   var brand=new Label{Text="AERVUE",Font=new Font("Segoe UI Semibold",18.5f,FontStyle.Bold),AutoSize=true,Location=new Point(68,4)};header.Controls.Add(brand);
-  var sub=new Label{Text="// "+(host?"HOST / TRANSMIT":"CLIENT / OBSERVE")+"  ·  LAN  ·  v1.1",Font=new Font("Consolas",9),ForeColor=Dim,AutoSize=true,Location=new Point(71,47)};header.Controls.Add(sub);
+  var sub=new Label{Text="// "+(host?"HOST / TRANSMIT":"CLIENT / OBSERVE")+"  ·  LAN  ·  v1.1.1",Font=new Font("Consolas",9),ForeColor=Dim,AutoSize=true,Location=new Point(71,47)};header.Controls.Add(sub);
   var close=MakeButton("×",false);close.Size=new Size(30,26);close.Anchor=AnchorStyles.Top|AnchorStyles.Right;close.Location=new Point(header.Width-30,10);header.Controls.Add(close);close.Click+=(s,e)=>Close();
   var min=MakeButton("—",false);min.Size=new Size(30,26);min.Anchor=AnchorStyles.Top|AnchorStyles.Right;min.Location=new Point(header.Width-66,10);header.Controls.Add(min);min.Click+=(s,e)=>WindowState=FormWindowState.Minimized;
   header.MouseDown+=(s,e)=>Drag(e);brand.MouseDown+=(s,e)=>Drag(e);brandLogo.MouseDown+=(s,e)=>Drag(e);sub.MouseDown+=(s,e)=>Drag(e);
@@ -297,11 +428,11 @@ sealed class Launcher:Form {
  }
  Button PlaceButton(Control p,string text,int x,int y,int w,bool primary){var b=MakeButton(text,primary);b.SetBounds(x,y,w,34);p.Controls.Add(b);return b;}
  Label LabelAt(Control p,string text,int x,int y,int width){var l=new Label{Text=text,ForeColor=Dim,AutoEllipsis=true,UseMnemonic=false};l.SetBounds(x,y,width,23);p.Controls.Add(l);return l;}
- ComboBox Combo(Control p,int x,int y,int w,string[] options,string value){
+ DarkCombo Combo(Control p,int x,int y,int w,string[] options,string value){
   var b=new DarkCombo();b.SetBounds(x,y,w,30);b.Items.AddRange(options);if(b.Items.Count>0)b.SelectedIndex=Math.Max(0,b.Items.IndexOf(value));p.Controls.Add(b);return b;
  }
  TextBox TextAt(Control p,int x,int y,int w,string value){var t=new TextBox{Text=value,BackColor=Field,ForeColor=TextColor,BorderStyle=BorderStyle.FixedSingle};t.SetBounds(x,y,w,30);p.Controls.Add(t);return t;}
- NumericUpDown Number(Control p,int x,int y,int w,int min,int max,int value,int increment=1){var n=new NumericUpDown{Minimum=min,Maximum=max,Value=Math.Max(min,Math.Min(max,value)),Increment=increment,BackColor=Field,ForeColor=TextColor,BorderStyle=BorderStyle.FixedSingle};n.SetBounds(x,y,w,30);p.Controls.Add(n);return n;}
+ DarkNumber Number(Control p,int x,int y,int w,int min,int max,int value,int increment=1){var n=new DarkNumber{Minimum=min,Maximum=max,Value=Math.Max(min,Math.Min(max,value)),Increment=increment};n.SetBounds(x,y,w,30);p.Controls.Add(n);return n;}
  Section AddSection(string title,int height){var p=new Section(title){Width=795,Height=height};content.Controls.Add(p);return p;}
  int IntSetting(string k,int fallback){int v;return int.TryParse(settings.Get(k,""),out v)?v:fallback;}
  int Px(int units){return header==null?units:(int)Math.Round(units*header.Height/66.0);}
@@ -398,7 +529,7 @@ sealed class Launcher:Form {
  }
  void BuildHost(){
   var p=AddSection("ИСТОЧНИК / WINDOWS GRAPHICS CAPTURE",244);
-  windows=Combo(p,14,28,550,new string[0],"");windows.SelectionChangeCommitted+=(s,e)=>SelectWindow();
+  windows=Combo(p,14,28,550,new string[0],"");windows.AccessibleName="Окно захвата";windows.SelectionChangeCommitted+=(s,e)=>SelectWindow();
   var refresh=PlaceButton(p,"Обновить окна",575,25,180,false);refresh.Click+=(s,e)=>RefreshWindows();
   preview=new Panel{BackColor=Bg};preview.Paint+=(sender,args)=>{
    using(var pen=new Pen(Color.FromArgb(31,30,29)))for(int x=0;x<preview.Width;x+=22)args.Graphics.DrawLine(pen,x,0,x,preview.Height);
@@ -451,7 +582,7 @@ sealed class Launcher:Form {
   stop=PlaceButton(p,"Отключиться",454,49,147,false);stop.Enabled=false;stop.Click+=(s,e)=>StopSession();
   reconnect=new DarkCheckBox{Accent=accent,Text="Автоматически переподключаться",ForeColor=TextColor,Checked=settings.Get("reconnect","1")=="1",AutoSize=true,Location=new Point(14,100)};p.Controls.Add(reconnect);
   LabelAt(p,"Найденные Host",14,130,200);discoveredHosts=Combo(p,14,154,535,new[]{"Поиск в локальной сети…"},"Поиск в локальной сети…");
-  discoveredHosts.SelectionChangeCommitted+=(s,e)=>SelectDiscovered();
+  discoveredHosts.AccessibleName="Найденные Host";discoveredHosts.SelectionChangeCommitted+=(s,e)=>SelectDiscovered();
   var useHost=PlaceButton(p,"Использовать",560,151,194,false);useHost.Click+=(s,e)=>SelectDiscovered();
   var q=AddSection("ПРОФИЛЬ / ОКНО ПРОСМОТРА",157);
   avatar=new PictureBox{BackColor=Field,SizeMode=PictureBoxSizeMode.Zoom};avatar.SetBounds(14,31,76,76);q.Controls.Add(avatar);avatar.Image=CreateProfileMark();LoadAvatar(settings.Get("icon",""));
@@ -459,7 +590,7 @@ sealed class Launcher:Form {
   LabelAt(q,"Название профиля",104,25,190);profile=TextAt(q,104,50,275,settings.Get("profile","Observer"));profile.MaxLength=40;discoveryName=profile.Text;profile.TextChanged+=(s,e)=>discoveryName=profile.Text;
   LabelAt(q,"Режим отображения",396,25,176);appearance=Combo(q,396,50,180,new[]{"Оконный","Без рамки","Полный экран"},settings.Get("appearance","Оконный"));
   LabelAt(q,"Декодирование",104,91,200);decoder=Combo(q,104,115,275,new[]{"Vulkan / аппаратное","SDL / OBS (software)"},settings.Get("decoder","Vulkan / аппаратное"));
-  var color=PlaceButton(q,"Цвет акцента",396,112,180,false);color.Click+=(s,e)=>{using(var dialog=new ColorDialog{Color=accent})if(dialog.ShowDialog()==DialogResult.OK){accent=dialog.Color;settings.Set("accent",ColorTranslator.ToHtml(accent));start.BackColor=accent;state.ForeColor=accent;var priorMark=brandLogo.Image;brandLogo.Image=BrandMark.Draw(192,accent,Color.Transparent);if(priorMark!=null)priorMark.Dispose();stressStart.BackColor=accent;repair.BackColor=accent;((DarkCheckBox)reconnect).Accent=accent;reconnect.Invalidate();if(String.IsNullOrEmpty(settings.Get("icon",""))){var oldAvatar=avatar.Image;avatar.Image=CreateProfileMark();if(oldAvatar!=null)oldAvatar.Dispose();}Navigate(componentsPage);SaveSettings();}};
+  var color=PlaceButton(q,"Цвет акцента",396,112,180,false);color.Click+=(s,e)=>{using(var dialog=new ColorDialog{Color=accent})if(dialog.ShowDialog()==DialogResult.OK){accent=dialog.Color;settings.Set("accent",ColorTranslator.ToHtml(accent));start.BackColor=accent;state.ForeColor=accent;stressStart.BackColor=accent;repair.BackColor=accent;((DarkCheckBox)reconnect).Accent=accent;reconnect.Invalidate();Navigate(componentsPage);SaveSettings();}};
   var keys=LabelAt(q,"F — полный экран"+Environment.NewLine+"Q — закрыть",585,50,180);keys.Height=46;
   var t=AddSection("ТЕСТ НАГРУЗКИ / ЛОКАЛЬНЫЙ",122);
   LabelAt(t,"RAM, МБ (добавочная)",14,25,175);ram=Number(t,14,50,165,0,2048,0,64);
@@ -468,7 +599,7 @@ sealed class Launcher:Form {
   stressStop=PlaceButton(t,"СТОП",510,50,120,false);stressStop.Enabled=false;stressStop.Click+=(s,e)=>StopStress();
   LabelAt(t,"Лимит: 2 ГБ / 30% CPU / 60 секунд. Резерв свободной RAM ≥ 3 ГБ.",14,91,740);
  }
- Bitmap CreateProfileMark(){return BrandMark.Draw(192,accent,Field);}
+ Bitmap CreateProfileMark(){return BrandMark.Load();}
  void LoadAvatar(string path){try{if(File.Exists(path))using(var img=Image.FromFile(path)){var previous=avatar.Image;avatar.Image=new Bitmap(img);if(previous!=null)previous.Dispose();}}catch{}}
  void ChooseIcon(){using(var dlg=new OpenFileDialog{Filter="Изображения|*.png;*.jpg;*.jpeg;*.bmp;*.ico"})if(dlg.ShowDialog()==DialogResult.OK){if(new FileInfo(dlg.FileName).Length>10*1024*1024){Info("Иконка: максимум 10 МБ");return;}LoadAvatar(dlg.FileName);try{
      string dir=Environment.GetEnvironmentVariable("AERVUE_SETTINGS_DIR");if(String.IsNullOrEmpty(dir))dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Aervue");Directory.CreateDirectory(dir);

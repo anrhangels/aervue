@@ -6,9 +6,9 @@ $csc=Join-Path $framework 'csc.exe'
 if(-not (Test-Path $csc)){throw 'Windows .NET Framework 4.8 x64 is required.'}
 New-Item -ItemType Directory -Force dist,dist\runtime,tools | Out-Null
 $refs=@('/r:System.Windows.Forms.dll','/r:System.Drawing.dll','/r:System.IO.Compression.FileSystem.dll','/r:Microsoft.VisualBasic.dll')
-& $csc /nologo /target:winexe /platform:x64 /define:HOST /win32icon:src\app.ico /win32manifest:src\app.manifest /out:dist\Aervue.Host.exe @refs src\Launcher.cs
+& $csc /nologo /target:winexe /platform:x64 /define:HOST /win32icon:src\app.ico /win32manifest:src\app.manifest /resource:src\assets\aervue-mark.png,Aervue.Brand.png /out:dist\Aervue.Host.exe @refs src\Launcher.cs
 if($LASTEXITCODE){throw 'Host build failed'}
-& $csc /nologo /target:winexe /platform:x64 /win32icon:src\app.ico /win32manifest:src\app.manifest /out:dist\Aervue.Client.exe @refs src\Launcher.cs
+& $csc /nologo /target:winexe /platform:x64 /win32icon:src\app.ico /win32manifest:src\app.manifest /resource:src\assets\aervue-mark.png,Aervue.Brand.png /out:dist\Aervue.Client.exe @refs src\Launcher.cs
 if($LASTEXITCODE){throw 'Client build failed'}
 if(-not $SkipRuntime){
  $url='https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-18-12-47/ffmpeg-N-130238-gbd505dec27-win64-gpl.zip'
@@ -29,5 +29,6 @@ if(-not $SkipRuntime){
 }
 Copy-Item README.md,TEST_REPORT.md dist -Force
 Write-Host 'Build complete: dist\Aervue.Host.exe and dist\Aervue.Client.exe'
+
 
 

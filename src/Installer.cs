@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -15,7 +15,7 @@ using Microsoft.Win32;
 
 namespace Aervue {
 static class SetupEngine {
- public const string Version="1.1.0";
+ public const string Version="1.1.1";
  const string UninstallKey=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Aervue";
  public static string DefaultDirectory {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Aervue","app");}}
  public static string[] SharedFiles={"runtime/ffmpeg.exe","runtime/ffplay.exe","runtime/FFmpeg-LICENSE.txt","README.md","TEST_REPORT.md","Aervue.Uninstall.exe"};
@@ -171,7 +171,7 @@ sealed class SetupWindow:Form {
  public SetupWindow(string preset){
   Text="Aervue Setup";Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);AutoScaleDimensions=new SizeF(96,96);AutoScaleMode=AutoScaleMode.Dpi;
   Font=new Font("Segoe UI",10);ForeColor=ink;BackColor=background;FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(604,425);
-  var mark=new PictureBox{Location=new Point(20,20),Size=new Size(56,56),SizeMode=PictureBoxSizeMode.Zoom,Image=BrandMark.Draw(192,accent,Color.Transparent)};Controls.Add(mark);
+  var mark=new PictureBox{Location=new Point(20,20),Size=new Size(56,56),SizeMode=PictureBoxSizeMode.Zoom,Image=BrandMark.Load()};Controls.Add(mark);
   var title=new Label{Text="AERVUE",Font=new Font("Segoe UI Semibold",23,FontStyle.Bold),Location=new Point(90,14),AutoSize=true};Controls.Add(title);
   var sub=new Label{Text="// SETUP  ·  WINDOWS x64  ·  "+SetupEngine.Version,Font=new Font("Consolas",9),ForeColor=muted,Location=new Point(92,59),AutoSize=true};Controls.Add(sub);
   close=ButtonAt(this,"×",558,16,30,false,26);close.Click+=(s,e)=>Close();

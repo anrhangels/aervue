@@ -5,7 +5,7 @@ Set-Location $PSScriptRoot
 $csc="$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 & $csc /nologo /target:winexe /out:tests\Pattern.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll tests\Pattern.cs
 if($LASTEXITCODE){throw 'Pattern build failed'}
-& $csc /nologo /target:exe /platform:x64 /main:Integration /win32manifest:src\app.manifest /out:dist\Integration.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.FileSystem.dll /r:Microsoft.VisualBasic.dll src\Launcher.cs tests\Integration.cs
+& $csc /nologo /target:exe /platform:x64 /main:Integration /win32manifest:src\app.manifest /resource:src\assets\aervue-mark.png,Aervue.Brand.png /out:dist\Integration.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.FileSystem.dll /r:Microsoft.VisualBasic.dll src\Launcher.cs tests\Integration.cs
 if($LASTEXITCODE){throw 'Integration test build failed'}
 $env:AERVUE_SETTINGS_DIR=Join-Path $PSScriptRoot 'tests\settings'
 try {
@@ -22,4 +22,5 @@ try {
  Remove-Item -LiteralPath (Join-Path $PSScriptRoot 'dist\Integration.exe') -ErrorAction SilentlyContinue
  Remove-Item Env:AERVUE_SETTINGS_DIR,Env:AERVUE_MEDIA_LOG_DIR -ErrorAction SilentlyContinue
 }
+
 
