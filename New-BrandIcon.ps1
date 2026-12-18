@@ -1,20 +1,11 @@
-# Generate the single Aervue Client brand asset. All app and website marks use these exact PNG bytes.
+# Derive every Windows icon and website mark from Aervue's canonical transparent PNG.
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Drawing
 $assets=Join-Path $PSScriptRoot 'src\assets'
 New-Item -ItemType Directory -Force $assets | Out-Null
 $markPath=Join-Path $assets 'aervue-mark.png'
-$canonical=New-Object Drawing.Bitmap 512,512,([Drawing.Imaging.PixelFormat]::Format32bppArgb)
-$g=[Drawing.Graphics]::FromImage($canonical)
-$g.Clear([Drawing.Color]::Transparent)
-$g.SmoothingMode=[Drawing.Drawing2D.SmoothingMode]::AntiAlias
-$g.ScaleTransform(5.12,5.12)
-$tone=New-Object Drawing.SolidBrush ([Drawing.Color]::FromArgb(210,201,187))
-$g.FillPolygon($tone,[Drawing.Point[]]@([Drawing.Point]::new(8,30),[Drawing.Point]::new(25,13),[Drawing.Point]::new(65,13),[Drawing.Point]::new(54,26),[Drawing.Point]::new(30,26),[Drawing.Point]::new(21,35),[Drawing.Point]::new(21,60),[Drawing.Point]::new(8,73)))
-$g.FillPolygon($tone,[Drawing.Point[]]@([Drawing.Point]::new(92,70),[Drawing.Point]::new(75,87),[Drawing.Point]::new(35,87),[Drawing.Point]::new(46,74),[Drawing.Point]::new(70,74),[Drawing.Point]::new(79,65),[Drawing.Point]::new(79,40),[Drawing.Point]::new(92,27)))
-$g.FillPolygon($tone,[Drawing.Point[]]@([Drawing.Point]::new(40,35),[Drawing.Point]::new(66,50),[Drawing.Point]::new(40,65)))
-$g.Dispose();$tone.Dispose()
-$canonical.Save($markPath,[Drawing.Imaging.ImageFormat]::Png)
+if(-not (Test-Path $markPath)){throw "Canonical brand PNG missing: $markPath"}
+$canonical=[Drawing.Bitmap]::new($markPath)
 $target=Join-Path $PSScriptRoot 'src\app.ico'
 $dimensions=16,24,32,48,64,128,256
 $images=New-Object 'System.Collections.Generic.List[byte[]]'
@@ -46,4 +37,5 @@ try{
  foreach($bytes in $images){$writer.Write([byte[]]$bytes)}
 }finally{$writer.Dispose();$stream.Dispose()}
 Copy-Item $markPath (Join-Path $PSScriptRoot 'docs\assets\mark.png') -Force
-Write-Host "Canonical PNG and ICO generated: $markPath"
+Write-Host "Canonical PNG preserved, ICO generated: $markPath"
+

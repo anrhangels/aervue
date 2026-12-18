@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -16,7 +16,7 @@ using Microsoft.VisualBasic.Devices;
 using System.Reflection;
 [assembly: AssemblyCompany("Aervue")]
 [assembly: AssemblyProduct("Aervue")]
-[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.1.2.0")]
 #if SETUP
 [assembly: AssemblyTitle("Aervue Setup")]
 #elif UNINSTALL
@@ -390,7 +390,7 @@ sealed class Launcher:Form {
   header=new Panel{Dock=DockStyle.Top,Height=66,BackColor=Bg};root.Controls.Add(header);
   brandLogo=new PictureBox{Location=new Point(9,8),Size=new Size(48,48),SizeMode=PictureBoxSizeMode.Zoom,Image=BrandMark.Load()};header.Controls.Add(brandLogo);
   var brand=new Label{Text="AERVUE",Font=new Font("Segoe UI Semibold",18.5f,FontStyle.Bold),AutoSize=true,Location=new Point(68,4)};header.Controls.Add(brand);
-  var sub=new Label{Text="// "+(host?"HOST / TRANSMIT":"CLIENT / OBSERVE")+"  ·  LAN  ·  v1.1.1",Font=new Font("Consolas",9),ForeColor=Dim,AutoSize=true,Location=new Point(71,47)};header.Controls.Add(sub);
+  var sub=new Label{Text="// "+(host?"HOST / TRANSMIT":"CLIENT / OBSERVE")+"  ·  LAN  ·  v1.1.2",Font=new Font("Consolas",9),ForeColor=Dim,AutoSize=true,Location=new Point(71,47)};header.Controls.Add(sub);
   var close=MakeButton("×",false);close.Size=new Size(30,26);close.Anchor=AnchorStyles.Top|AnchorStyles.Right;close.Location=new Point(header.Width-30,10);header.Controls.Add(close);close.Click+=(s,e)=>Close();
   var min=MakeButton("—",false);min.Size=new Size(30,26);min.Anchor=AnchorStyles.Top|AnchorStyles.Right;min.Location=new Point(header.Width-66,10);header.Controls.Add(min);min.Click+=(s,e)=>WindowState=FormWindowState.Minimized;
   header.MouseDown+=(s,e)=>Drag(e);brand.MouseDown+=(s,e)=>Drag(e);brandLogo.MouseDown+=(s,e)=>Drag(e);sub.MouseDown+=(s,e)=>Drag(e);

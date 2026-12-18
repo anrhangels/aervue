@@ -15,7 +15,7 @@ using Microsoft.Win32;
 
 namespace Aervue {
 static class SetupEngine {
- public const string Version="1.1.1";
+ public const string Version="1.1.2";
  const string UninstallKey=@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Aervue";
  public static string DefaultDirectory {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Aervue","app");}}
  public static string[] SharedFiles={"runtime/ffmpeg.exe","runtime/ffplay.exe","runtime/FFmpeg-LICENSE.txt","README.md","TEST_REPORT.md","Aervue.Uninstall.exe"};
@@ -240,3 +240,4 @@ static class UninstallProgram {
  }
 }
 }
+
