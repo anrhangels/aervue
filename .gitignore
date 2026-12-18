@@ -1,0 +1,21 @@
+# Local build outputs and downloaded tools
+/dist/
+/release/
+/tools/
+/legacy/
+*.zip
+*.exe
+*.ts
+# Test artifacts are generated locally and may contain local network details.
+/tests/*
+!/tests/Pattern.cs
+!/tests/Integration.cs
+!/tests/InstallerCheck.cs
+!/tests/LayoutAudit.cs
+*.log
+# Settings / editor files
+*.user
+*.suo
+.vs/
+Thumbs.db
+.DS_Store
